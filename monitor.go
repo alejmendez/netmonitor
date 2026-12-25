@@ -32,7 +32,8 @@ const (
 	probeError = "ERROR"
 )
 
-var elapsedPattern = regexp.MustCompile(`(?i)(?:time|tiempo|temps|zeit|tempo)?\s*([=<])\s*([0-9]+(?:[.,][0-9]+)?)\s*ms`)
+// Some localized Windows ping responses truncate "ms" to "m".
+var elapsedPattern = regexp.MustCompile(`(?i)(?:time|tiempo|temps|zeit|tempo)?\s*([=<])\s*([0-9]+(?:[.,][0-9]+)?)\s*m(?:s|\b)`)
 var ttlPattern = regexp.MustCompile(`(?i)\bttl\s*=`)
 
 func parsePing(output string) (float64, bool) {

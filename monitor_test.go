@@ -14,6 +14,7 @@ func TestParsePing(t *testing.T) {
 		ok  bool
 	}{
 		{"Respuesta desde 1.1.1.1: bytes=32 tiempo=3ms TTL=58", 3, true},
+		{"Respuesta desde 192.168.3.1: bytes=32 tiempo<1m TTL=64", 0.5, true},
 		{"Reply from 192.168.1.1: bytes=32 time<1ms TTL=64", 0.5, true},
 		{"64 bytes from 1.1.1.1: icmp_seq=1 ttl=57 time=2.35 ms", 2.35, true},
 		{"Respuesta desde 192.168.1.10: Host de destino inaccesible.", 0, false},
