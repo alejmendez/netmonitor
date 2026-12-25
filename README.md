@@ -1,13 +1,30 @@
-# NetMonitor v1.1 — Monitor de red
-Aplicación de escritorio gratuita, escrita en Go y Fyne. Sin cuenta, servicios externos propios, suscripción ni límite de tiempo de uso.
+# NetMonitor
 
-## Ejecutar en Windows 10/11 (64 bits)
-1. Extrae el ZIP completo. Abre `dist/NetMonitor.exe`.
-2. Pulsa **Iniciar**. No requiere instalar Go ni ejecutar como administrador.
-3. Deja el computador encendido (sin suspensión) y la aplicación abierta. El historial completo se registra automáticamente en CSV, incluso si cambias el intervalo visible.
-4. Pulsa **Detener** para finalizar la sesión. **Copiar ruta CSV** permite pegar la ruta en el Explorador de archivos de Windows o Excel.
+NetMonitor es una aplicación de escritorio gratuita para diagnosticar cortes de red. Mide en paralelo la latencia y la pérdida de paquetes de la puerta de enlace y de otros destinos IPv4. Muestra gráficas en tiempo real y guarda un CSV por sesión. Funciona sin cuenta, suscripción ni telemetría.
 
-El ejecutable no está firmado digitalmente. Si tu política de seguridad no permite ejecutarlo, puedes revisar y compilar el código fuente incluido. No desactives la protección del sistema para ejecutarlo.
+## Vista previa
+
+![NetMonitor en Windows con gráficas de latencia y estadísticas para tres destinos](docs/vista-previa-simulada.png)
+
+*Captura de la aplicación durante una sesión de demostración con datos simulados.*
+
+## Descargar y ejecutar
+
+Cuando haya una versión publicada, descarga el paquete de tu plataforma desde [GitHub Releases](https://github.com/alejmendez/netmonitor/releases). Cada paquete incluye el ejecutable y las licencias de las dependencias.
+
+| Plataforma | Paquete | Cómo abrirlo |
+| --- | --- | --- |
+| Windows 10/11 de 64 bits | `NetMonitor-windows-amd64.zip` | Descomprime el ZIP y abre `NetMonitor.exe`. |
+| Linux de 64 bits | `NetMonitor-linux-amd64.tar.gz` | Extrae el paquete y ejecuta `./netmonitor` desde su carpeta. Compilado en Ubuntu 24.04. Requiere un entorno gráfico con OpenGL, `ping` e `ip`. |
+| macOS con Apple Silicon | `NetMonitor-macos-arm64.tar.gz` | Extrae el paquete y ejecuta `./netmonitor` desde Terminal en su carpeta. Compilado en macOS 15. |
+
+Si aún no hay una versión publicada, puedes [compilar desde el código fuente](#compilar-desde-el-código-fuente) o descargar un paquete de una ejecución completada en [GitHub Actions](https://github.com/alejmendez/netmonitor/actions/workflows/build.yml). Los ejecutables de Windows se distribuyen sin firma digital y los paquetes de macOS sin notarización.
+
+## Iniciar una sesión
+
+1. Abre NetMonitor y pulsa **Iniciar**.
+2. Mantén el computador encendido, sin suspensión, y la aplicación abierta. El historial completo se registra en CSV aunque cambies el intervalo visible.
+3. Pulsa **Detener** para finalizar. Usa **Copiar ruta CSV** para localizar el archivo y abrirlo en una hoja de cálculo.
 
 ## Destinos iniciales
 - Puerta de enlace predeterminada: se detecta automáticamente en la tabla de rutas IPv4 del sistema al abrir la aplicación y cada vez que inicias una sesión. Si hay varias rutas con puerta de enlace, se selecciona la de menor métrica. En una VPN puede seleccionarse una puerta de enlace diferente.
@@ -32,17 +49,42 @@ Para monitorizar el TP-Link 2 o el Huawei, identifica sus direcciones de adminis
 Si los pings a la puerta de enlace fallan a la vez que los externos, investiga la red local (Huawei, TP-Link, cableado, puerto Ethernet, router de fibra). Si la puerta de enlace permanece estable y ambos externos dejan de responder al mismo tiempo, investiga el router de fibra y el ISP. Si solo falla un destino externo, podría ser el destino o su ruta específica. Si el Huawei queda sin respuesta, comprueba que su IP realmente responde normalmente antes de interpretar los resultados.
 Conserva los CSV para comparar horarios de corte. Puedes repetir la prueba conectando el mismo cable del TP-Link directamente al PC, sin pasar por el Huawei.
 
-## Compilar desde código
-El proyecto está en la raíz de la carpeta `netmonitor/`, con dependencias fijadas en go.mod/go.sum. La carpeta está preparada para Git: los ejecutables y CSV están excluidos por .gitignore.
-Requiere Go 1.22+ y compilador C para Fyne. En Windows, instala MSYS2 desde https://www.msys2.org/ y sigue la guía https://docs.fyne.io/started/quick/ para disponer de GCC en PATH. Desde PowerShell (con el compilador disponible):
+## Tecnologías
+
+- **Go 1.22 o posterior** para el sondeo concurrente, las estadísticas y el registro de sesiones. `go.mod` y `go.sum` fijan las dependencias y permiten verificar su integridad.
+- **Fyne v2.6.3** para la interfaz de escritorio y la configuración persistente. Las gráficas se dibujan con la biblioteca estándar de Go y se muestran en un lienzo de Fyne. La compilación nativa usa CGO para integrar las bibliotecas gráficas del sistema.
+- **ICMP sobre IPv4** mediante el `ping` del sistema. La puerta de enlace se detecta consultando la tabla de rutas con `route.exe` en Windows, `ip` en Linux y `route` en macOS.
+- **CSV local** generado con `encoding/csv`. La configuración y las mediciones se guardan en el equipo.
+- **GitHub Actions** para probar, compilar y empaquetar en runners nativos de Windows, Linux y macOS, y publicar los paquetes al etiquetar una versión.
+
+## Compilar desde el código fuente
+
+Ejecuta los comandos desde la raíz del repositorio. Instala Go 1.22 o posterior y los [requisitos de Fyne para tu sistema](https://docs.fyne.io/started/quick/).
+
+**Windows.** Con GCC en `PATH` o configurado en `CC`, ejecuta en PowerShell:
 
 ```powershell
-cd C:\alejmendez\dev\go\netmonitor
-$env:CGO_ENABLED="1"
+$env:CGO_ENABLED = '1'
 New-Item -ItemType Directory -Force dist | Out-Null
-go build -trimpath -ldflags="-H windowsgui" -o dist/NetMonitor.exe .
+go build -trimpath -ldflags='-H windowsgui' -o dist/NetMonitor.exe .
 ```
 
-Pruebas sin GUI nativa: `go test -tags ci ./...`.
+**Linux y macOS.** Con las dependencias gráficas y el compilador C instalados, ejecuta:
 
-La aplicación emplea el comando ping incluido en el sistema operativo. Todas las mediciones y archivos se conservan localmente; no se envían a ningún servicio de telemetría.
+```sh
+mkdir -p dist
+CGO_ENABLED=1 go build -trimpath -o dist/netmonitor .
+```
+
+Ejecuta `go test -tags ci ./...` para correr las pruebas sin abrir una ventana nativa.
+
+## Publicar una versión
+
+El flujo [Compilar NetMonitor](.github/workflows/build.yml) ejecuta las pruebas y genera paquetes en pushes a `main`, pull requests hacia `main` y ejecuciones manuales. Los paquetes se descargan desde la sección **Artifacts** de cada ejecución exitosa. Para publicar los tres paquetes en **Releases**, crea y sube una etiqueta `vX.Y.Z` sobre el commit que quieras distribuir. Por ejemplo:
+
+```sh
+git tag v1.1.0
+git push origin v1.1.0
+```
+
+GitHub Actions crea la versión después de que las tres compilaciones y sus pruebas terminan correctamente.

@@ -1,0 +1,109 @@
+name: Compilar NetMonitor
+
+on:
+  push:
+    branches: [main]
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.platform }}
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows x64
+            runner: windows-2025
+            package: NetMonitor-windows-amd64.zip
+          - platform: Linux x64
+            runner: ubuntu-24.04
+            package: NetMonitor-linux-amd64.tar.gz
+          - platform: macOS Apple Silicon
+            runner: macos-15
+            package: NetMonitor-macos-arm64.tar.gz
+    env:
+      CGO_ENABLED: '1'
+      PACKAGE: ${{ matrix.package }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@v6
+        with:
+          go-version: stable
+          cache-dependency-path: go.sum
+
+      - name: Instalar GCC para Windows
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: UCRT64
+          path-type: inherit
+          install: mingw-w64-ucrt-x86_64-gcc
+
+      - name: Instalar dependencias gráficas de Linux
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgl1-mesa-dev xorg-dev libwayland-dev libxkbcommon-dev
+
+      - name: Probar y compilar en Windows
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          set -e
+          go test -tags ci ./...
+          mkdir -p dist
+          go build -trimpath -ldflags='-H windowsgui' -o dist/NetMonitor.exe .
+
+      - name: Empaquetar para Windows
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: Compress-Archive -Path dist/NetMonitor.exe, README.md, licencias -DestinationPath "dist/$env:PACKAGE"
+
+      - name: Probar, compilar y empaquetar en Linux o macOS
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          go test -tags ci ./...
+          mkdir -p dist
+          go build -trimpath -o dist/netmonitor .
+          tar -czf "dist/$PACKAGE" README.md licencias -C dist netmonitor
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: dist/${{ matrix.package }}
+          archive: false
+          if-no-files-found: error
+
+  release:
+    name: Publicar versión
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          path: packages
+          merge-multiple: true
+
+      - name: Publicar paquetes en GitHub Releases
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" \
+            packages/NetMonitor-windows-amd64.zip \
+            packages/NetMonitor-linux-amd64.tar.gz \
+            packages/NetMonitor-macos-arm64.tar.gz \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --generate-notes
