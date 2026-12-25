@@ -96,6 +96,7 @@ jobs:
         with:
           path: packages
           merge-multiple: true
+          skip-decompress: true
 
       - name: Publicar paquetes en GitHub Releases
         shell: bash
